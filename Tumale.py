@@ -1,446 +1,258 @@
+
 import csv
-import datetime
 import json
 import os
+from datetime import datetime
 
 CSV_FILE = "products.csv"
-INVENTORY_FILE = "inventory.json"
-TRANSACTIONS_FILE = "transactions.json"
+INV_FILE = "inventory.json"
+TXN_FILE = "transactions.json"
+
+DEFAULT_PRODUCTS = [
+    ["product_id", "product_name", "price", "stock"],
+    ["P001", "Keyboard", 750, 15],
+    ["P002", "Mouse", 450, 20],
+    ["P003", "Monitor", 5500, 8],
+    ["P004", "Headset", 1200, 10],
+    ["P005", "Webcam", 1500, 5],
+    ["P006", "USB Cable", 150, 30]
+]
 
 
-def create_initial_csv():
-    """Creates products.csv with default records if it doesn't exist."""
-    initial_data = [
-        ["product_id", "product_name", "price", "stock"],
-        ["P001", "Keyboard", 750, 15],
-        ["P002", "Mouse", 450, 20],
-        ["P003", "Monitor", 5500, 8],
-        ["P004", "Headset", 1200, 10],
-        ["P005", "Webcam", 1500, 5],
-        ["P006", "USB Cable", 150, 30],
-    ]
-
-    with open(CSV_FILE, "w", newline="", encoding="utf-8") as file:
-        writer = csv.writer(file)
-        writer.writerows(initial_data)
+def load_json(file, default):
+    if os.path.exists(file):
+        with open(file, encoding="utf-8") as f:
+            return json.load(f)
+    return default
 
 
-def load_inventory():
-    """Loads inventory from JSON or CSV."""
-    if os.path.exists(INVENTORY_FILE):
-        with open(INVENTORY_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+def save_json(file, data):
+    with open(file, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=4)
+
+
+def init_inventory():
+    inv = load_json(INV_FILE, None)
+    if inv is not None:
+        return inv
 
     if not os.path.exists(CSV_FILE):
-        create_initial_csv()
+        with open(CSV_FILE, "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows(DEFAULT_PRODUCTS)
 
-    inventory = []
+    with open(CSV_FILE, encoding="utf-8") as f:
+        inv = [
+            {"product_id": r["product_id"].strip(),
+             "product_name": r["product_name"].strip(),
+             "price": float(r["price"]),
+             "stock": int(r["stock"])}
+            for r in csv.DictReader(f)
+        ]
 
-    with open(CSV_FILE, "r", encoding="utf-8") as file:
-        reader = csv.DictReader(file)
-
-        for row in reader:
-            inventory.append({
-                "product_id": row["product_id"].strip(),
-                "product_name": row["product_name"].strip(),
-                "price": float(row["price"]),
-                "stock": int(row["stock"]),
-            })
-
-    save_inventory(inventory)
-    return inventory
+    save_json(INV_FILE, inv)
+    return inv
 
 
-def save_inventory(inventory):
-    """Saves inventory to JSON."""
-    with open(INVENTORY_FILE, "w", encoding="utf-8") as file:
-        json.dump(inventory, file, indent=4)
+def display_products(inv):
+    print("\n" + "=" * 55)
+    print(f"{'ID':<8}{'Product':<18}{'Price (₱)':<15}{'Stock'}")
+    print("-" * 55)
+
+    for p in inv:
+        print(f"{p['product_id']:<8}{p['product_name']:<18}"
+              f"₱{p['price']:<14,.2f}{p['stock']}")
+
+    print("=" * 55)
 
 
-def load_transactions():
-    """Loads past transactions."""
-    if os.path.exists(TRANSACTIONS_FILE):
-        with open(TRANSACTIONS_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+def print_receipt(txn):
+    print("\n" + "*" * 55)
+    print("       COMPUTER ACCESSORIES STORE")
+    print("              OFFICIAL RECEIPT")
+    print("*" * 55)
+    print("Transaction ID:", txn["transaction_id"])
+    print("Date:", txn["timestamp"])
+    print("-" * 55)
 
-    return []
+    for i in txn["items"]:
+        print(f"{i['product_name']:<18} {i['quantity']} x "
+              f"₱{i['unit_price']:,.2f} = ₱{i['line_total']:,.2f}")
 
-
-def save_transactions(transactions):
-    """Saves transactions to JSON."""
-    with open(TRANSACTIONS_FILE, "w", encoding="utf-8") as file:
-        json.dump(transactions, file, indent=4)
-
-
-def display_products(inventory):
-    """Displays all products."""
-    print("\n" + "=" * 52)
-    print(f"{'ID':<8} {'Product Name':<18} {'Price (₱)':<14} {'Stock':<8}")
-    print("-" * 52)
-
-    for item in inventory:
-        print(
-            f"{item['product_id']:<8} "
-            f"{item['product_name']:<18} "
-            f"₱{item['price']:<13,.2f} "
-            f"{item['stock']:<8}"
-        )
-
-    print("=" * 52)
+    print("-" * 55)
+    print(f"Subtotal:          ₱{txn['subtotal']:,.2f}")
+    print(f"Discount:         -₱{txn['discount_amount']:,.2f}")
+    print(f"FINAL TOTAL:       ₱{txn['final_total']:,.2f}")
+    print("*" * 55)
 
 
-def calculate_discount(subtotal):
-    """Calculates discount based on subtotal."""
-    if subtotal >= 10000:
-        rate = 0.15
-    elif subtotal >= 5000:
-        rate = 0.10
-    elif subtotal >= 2000:
-        rate = 0.05
-    else:
-        rate = 0.00
-
-    return rate, subtotal * rate
-
-
-def print_receipt(transaction):
-    """Prints a formatted receipt."""
-    print("\n" + "*" * 52)
-    print("           COMPUTER ACCESSORIES STORE")
-    print("                 OFFICIAL RECEIPT")
-    print("*" * 52)
-
-    print(f"Transaction ID : {transaction['transaction_id']}")
-    print(f"Date & Time    : {transaction['timestamp']}")
-
-    print("-" * 52)
-    print(f"{'Item':<18} {'Qty':<6} {'Price':<12} {'Total':<12}")
-    print("-" * 52)
-
-    for item in transaction["items"]:
-        print(
-            f"{item['product_name']:<18} "
-            f"{item['quantity']:<6} "
-            f"₱{item['unit_price']:<11,.2f} "
-            f"₱{item['line_total']:<11,.2f}"
-        )
-
-    print("-" * 52)
-
-    # Corrected receipt calculations and dictionary keys
-    print(f"{'Subtotal:':<36} ₱{transaction['subtotal']:,.2f}")
-
-    discount_rate = int(transaction["discount_rate"] * 100)
-    discount_label = f"Discount ({discount_rate}%):"
-
-    print(
-        f"{discount_label:<36} "
-        f"-₱{transaction['discount_amount']:,.2f}"
-    )
-
-    print(f"{'FINAL TOTAL:':<36} ₱{transaction['final_total']:,.2f}")
-
-    print("*" * 52 + "\n")
-
-
-def process_order(inventory, transactions):
-    """Handles customer purchases with validation."""
+def process_order(inv, txns):
     cart = []
-
-    pending_deductions = {
-        item["product_id"]: 0 for item in inventory
-    }
+    pending = {}
 
     while True:
-        display_products(inventory)
+        display_products(inv)
+        pid = input("\nProduct ID (DONE/CANCEL): ").strip().upper()
 
-        prod_id = input(
-            "\nEnter Product ID to add to cart "
-            "(DONE to checkout / CANCEL to abort): "
-        ).strip().upper()
-
-        if prod_id == "CANCEL":
-            print("Order cancelled. Returning to main menu.")
+        if pid == "CANCEL":
+            print("Order cancelled.")
             return
 
-        if prod_id == "DONE":
-            if not cart:
-                print("Your cart is empty. Add at least one product.")
-                continue
-            break
+        if pid == "DONE":
+            if cart:
+                break
+            print("Cart is empty.")
+            continue
+
+        prod = next((p for p in inv if p["product_id"] == pid), None)
+
+        if not prod:
+            print("Invalid Product ID.")
+            continue
+
+        available = prod["stock"] - pending.get(pid, 0)
+
+        if available <= 0:
+            print("Product is out of stock.")
+            continue
 
         try:
-            product = next(
-                (item for item in inventory
-                 if item["product_id"] == prod_id),
-                None
-            )
+            qty = int(input(f"Quantity (Available: {available}): "))
+            if not 0 < qty <= available:
+                print("Invalid quantity.")
+                continue
+        except ValueError:
+            print("Please enter a valid number.")
+            continue
 
-            if product is None:
-                raise ValueError(
-                    f"Product ID '{prod_id}' does not exist."
-                )
+        pending[pid] = pending.get(pid, 0) + qty
 
-            available_stock = (
-                product["stock"] - pending_deductions[prod_id]
-            )
+        item = next((i for i in cart if i["product_id"] == pid), None)
 
-            if available_stock <= 0:
-                raise ValueError(
-                    f"{product['product_name']} is out of stock."
-                )
+        if item:
+            item["quantity"] += qty
+            item["line_total"] = item["quantity"] * prod["price"]
+        else:
+            cart.append({
+                "product_id": pid,
+                "product_name": prod["product_name"],
+                "unit_price": prod["price"],
+                "quantity": qty,
+                "line_total": qty * prod["price"]
+            })
 
-            qty_input = input(
-                f"Enter quantity for {product['product_name']} "
-                f"(Available: {available_stock}): "
-            ).strip()
+        print("Product added to cart!")
 
-            if not qty_input.isdigit():
-                raise ValueError(
-                    "Quantity must be a positive whole number."
-                )
+    subtotal = sum(i["line_total"] for i in cart)
 
-            quantity = int(qty_input)
+    rate = (0.15 if subtotal >= 10000 else
+            0.10 if subtotal >= 5000 else
+            0.05 if subtotal >= 2000 else 0)
 
-            if quantity <= 0:
-                raise ValueError(
-                    "Quantity must be greater than zero."
-                )
+    discount = subtotal * rate
 
-            if quantity > available_stock:
-                raise ValueError(
-                    f"Insufficient stock. Only "
-                    f"{available_stock} unit(s) available."
-                )
+    for p in inv:
+        p["stock"] -= pending.get(p["product_id"], 0)
 
-            pending_deductions[prod_id] += quantity
-
-            existing_cart_item = next(
-                (c for c in cart if c["product_id"] == prod_id),
-                None
-            )
-
-            if existing_cart_item:
-                existing_cart_item["quantity"] += quantity
-
-                existing_cart_item["line_total"] = (
-                    existing_cart_item["quantity"] * product["price"]
-                )
-
-            else:
-                cart.append({
-                    "product_id": product["product_id"],
-                    "product_name": product["product_name"],
-                    "unit_price": product["price"],
-                    "quantity": quantity,
-                    "line_total": quantity * product["price"],
-                })
-
-            print(
-                f"Added {quantity} x "
-                f"{product['product_name']} to cart."
-            )
-
-        except ValueError as e:
-            print(f"[Invalid Input] {e}")
-
-    # Calculate subtotal and discount
-    subtotal = sum(item["line_total"] for item in cart)
-
-    discount_rate, discount_amount = calculate_discount(subtotal)
-
-    final_total = subtotal - discount_amount
-
-    # Deduct stock
-    for item in inventory:
-        deduction = pending_deductions[item["product_id"]]
-
-        if deduction > 0:
-            item["stock"] -= deduction
-
-    # Create transaction record
-    transaction_record = {
-        "transaction_id": f"TXN-{len(transactions) + 1:04d}",
-        "timestamp": datetime.datetime.now().strftime(
-            "%Y-%m-%d %H:%M:%S"
-        ),
+    txn = {
+        "transaction_id": f"TXN-{len(txns) + 1:04d}",
+        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "items": cart,
         "subtotal": subtotal,
-        "discount_rate": discount_rate,
-        "discount_amount": discount_amount,
-        "final_total": final_total,
+        "discount_rate": rate,
+        "discount_amount": discount,
+        "final_total": subtotal - discount
     }
 
-    transactions.append(transaction_record)
-
-    save_inventory(inventory)
-    save_transactions(transactions)
-
-    print_receipt(transaction_record)
+    txns.append(txn)
+    save_json(INV_FILE, inv)
+    save_json(TXN_FILE, txns)
+    print_receipt(txn)
 
 
-def restock_product(inventory):
-    """Allows administrator to increase product stock."""
-    display_products(inventory)
+def restock_product(inv):
+    display_products(inv)
 
-    try:
-        prod_id = input(
-            "\nEnter Product ID to restock: "
-        ).strip().upper()
+    pid = input("\nProduct ID to restock: ").strip().upper()
+    prod = next((p for p in inv if p["product_id"] == pid), None)
 
-        product = next(
-            (item for item in inventory
-             if item["product_id"] == prod_id),
-            None
-        )
-
-        if product is None:
-            raise ValueError(
-                f"Product ID '{prod_id}' was not found."
-            )
-
-        add_qty_input = input(
-            f"Enter quantity to add to {product['product_name']} "
-            f"(Current stock: {product['stock']}): "
-        ).strip()
-
-        if not add_qty_input.isdigit():
-            raise ValueError(
-                "Restock quantity must be a positive whole number."
-            )
-
-        add_qty = int(add_qty_input)
-
-        if add_qty <= 0:
-            raise ValueError(
-                "Restock quantity must be greater than zero."
-            )
-
-        product["stock"] += add_qty
-
-        save_inventory(inventory)
-
-        print(
-            f"Success! Updated {product['product_name']} "
-            f"stock to {product['stock']}."
-        )
-
-    except ValueError as e:
-        print(f"[Restock Error] {e}")
-
-
-def generate_sales_summary(transactions):
-    """Generates sales report."""
-    print("\n" + "=" * 52)
-    print("                   SALES SUMMARY")
-    print("=" * 52)
-
-    if not transactions:
-        print("No sales transactions recorded yet.")
-        print("=" * 52)
+    if not prod:
+        print("Product not found.")
         return
 
-    total_transactions = len(transactions)
+    try:
+        qty = int(input("Quantity to add: "))
+        if qty <= 0:
+            print("Quantity must be greater than zero.")
+            return
 
-    gross_sales = sum(
-        t["subtotal"] for t in transactions
-    )
+        prod["stock"] += qty
+        save_json(INV_FILE, inv)
+        print(f"Stock updated! New stock: {prod['stock']}")
 
-    total_discounts = sum(
-        t["discount_amount"] for t in transactions
-    )
+    except ValueError:
+        print("Invalid quantity.")
 
-    net_revenue = sum(
-        t["final_total"] for t in transactions
-    )
 
-    # Aggregate sales per product
-    product_sales = {}
+def sales_summary(txns):
+    print("\n========== SALES SUMMARY ==========")
 
-    for txn in transactions:
-        for item in txn["items"]:
-            pid = item["product_id"]
+    if not txns:
+        print("No sales recorded.")
+        return
 
-            if pid not in product_sales:
-                product_sales[pid] = {
-                    "name": item["product_name"],
-                    "qty_sold": 0,
-                    "gross_earned": 0.0,
-                }
+    print("Transactions:", len(txns))
+    print(f"Gross Sales: ₱{sum(t['subtotal'] for t in txns):,.2f}")
+    print(f"Discounts:   ₱{sum(t['discount_amount'] for t in txns):,.2f}")
+    print(f"Net Revenue: ₱{sum(t['final_total'] for t in txns):,.2f}")
 
-            product_sales[pid]["qty_sold"] += item["quantity"]
+    sales = {}
 
-            product_sales[pid]["gross_earned"] += item["line_total"]
+    for t in txns:
+        for i in t["items"]:
+            p = sales.setdefault(i["product_id"], {
+                "name": i["product_name"], "qty": 0, "total": 0
+            })
+            p["qty"] += i["quantity"]
+            p["total"] += i["line_total"]
 
-    print(f"Total Transactions : {total_transactions}")
-    print(f"Gross Sales        : ₱{gross_sales:,.2f}")
-    print(f"Total Discounts    : ₱{total_discounts:,.2f}")
-    print(f"Net Revenue        : ₱{net_revenue:,.2f}")
+    print("\nPRODUCT SALES")
+    print("-" * 45)
 
-    print("-" * 52)
-    print("                 PRODUCT SALES")
-    print("-" * 52)
-
-    print(
-        f"{'Product':<18} "
-        f"{'Qty Sold':<12} "
-        f"{'Gross Earned':<18}"
-    )
-
-    print("-" * 52)
-
-    for pid, data in product_sales.items():
-        print(
-            f"{data['name']:<18} "
-            f"{data['qty_sold']:<12} "
-            f"₱{data['gross_earned']:,.2f}"
-        )
-
-    print("=" * 52)
+    for p in sales.values():
+        print(f"{p['name']:<18} {p['qty']:<8} ₱{p['total']:,.2f}")
 
 
 def main():
-    """Main menu of the inventory and sales system."""
+    inv = init_inventory()
+    txns = load_json(TXN_FILE, [])
 
-    inventory = load_inventory()
-    transactions = load_transactions()
+    actions = {
+        "1": lambda: display_products(inv),
+        "2": lambda: process_order(inv, txns),
+        "3": lambda: restock_product(inv),
+        "4": lambda: sales_summary(txns)
+    }
 
     while True:
-        print("\n" + "=" * 52)
-        print("       COMPUTER ACCESSORIES STORE SYSTEM")
-        print("=" * 52)
+        print("""
+========================================
+    COMPUTER ACCESSORIES STORE SYSTEM
+========================================
+[1] Display Products
+[2] Process Customer Order
+[3] Restock Product
+[4] Generate Sales Summary
+[5] Exit
+========================================""")
 
-        print("[1] Display Products")
-        print("[2] Process Customer Order")
-        print("[3] Restock Product")
-        print("[4] Generate Sales Summary")
-        print("[5] Exit")
+        choice = input("Enter choice (1-5): ").strip()
 
-        print("=" * 52)
-
-        choice = input("Enter your choice (1-5): ").strip()
-
-        if choice == "1":
-            display_products(inventory)
-
-        elif choice == "2":
-            process_order(inventory, transactions)
-
-        elif choice == "3":
-            restock_product(inventory)
-
-        elif choice == "4":
-            generate_sales_summary(transactions)
-
-        elif choice == "5":
-            print("\nThank you for using the system!")
-            print("Goodbye!")
+        if choice == "5":
+            print("Thank you for using the system!")
             break
 
-        else:
-            print("[Invalid Choice] Please enter a number from 1 to 5.")
+        actions.get(choice, lambda: print("Invalid choice!"))()
 
 
-# Run the program
 if __name__ == "__main__":
     main()
